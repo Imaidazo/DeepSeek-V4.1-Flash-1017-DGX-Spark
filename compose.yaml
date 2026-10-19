@@ -1,0 +1,63 @@
+# DeepSeek V4.1 Flash 1017 (VQ GGUF) on one DGX Spark: `docker compose up -d --wait` builds ds4-dfm-rs, downloads
+# the pinned files (about 318 GB, first run only) and returns once the OpenAI-compatible API on :8888 answers.
+# Settings: .env.example.
+name: deepseek-v41-flash-1017
+
+x-image: &image
+  image: ${DS4_IMAGE:-ds4-dfm-rs:f6404ddb-spark}
+  build:
+    context: .
+    args:
+      DS4_COMMIT: ${DS4_COMMIT:-f6404ddbdbe917d9f1c0ceb65fc5e69380183a10}
+
+services:
+  # One-shot: fetch the base parts, the vision sidecar and the 1017 Engram tables into MODEL_DIR, check each
+  # against the pinned SHA256SUMS and join the parts. Resumable, and a no-op once the stamps match.
+  download:
+    <<: *image
+    entrypoint: ["bash", "/download.sh"]
+    environment:
+      MODEL_ID: ${MODEL_ID:-Baekpica/DeepSeek-V4.1-Flash-1017-VQ-GGUF}
+      MODEL_REVISION: ${MODEL_REVISION:-f81ee2e9801fcc58fd51ae75dd827467ffc0b9e5}
+      VISION: ${VISION:-on}
+      DOWNLOAD_JOBS: ${DOWNLOAD_JOBS:-4}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - ./tools/download.sh:/download.sh:ro
+      - ${MODEL_DIR:-~/.cache/deepseek-v41-flash-1017}:/models
+
+  deepseek:
+    <<: *image
+    entrypoint: ["bash", "/serve.sh"]
+    container_name: deepseek-v4.1-flash-1017
+    depends_on:
+      download:
+        condition: service_completed_successfully
+    gpus: all
+    network_mode: host
+    ipc: host
+    # No memory limit: the engine mmaps the 114 GB base, and a cgroup cap evicts exactly those page-cache pages.
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    # Docker's default profile plus io_uring, for the Engram row reads. Without it the engine falls back to serial
+    # preads: prefill 147 instead of 1,100 tok/s, decode 23 instead of 31.
+    security_opt:
+      - seccomp=./seccomp.json
+    environment:
+      VISION: ${VISION:-on}
+      MTP: ${MTP:-auto}
+      MEM_BUDGET_MB: ${MEM_BUDGET_MB:-110000}
+      SERVED_NAME: ${SERVED_NAME:-deepseek-v4.1-flash-1017}
+      HOST: ${HOST:-0.0.0.0}
+      PORT: ${PORT:-8888}
+    volumes:
+      - ./tools/serve.sh:/serve.sh:ro
+      - ${MODEL_DIR:-~/.cache/deepseek-v41-flash-1017}:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:${PORT:-8888}/v1/models"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30m
+      start_interval: 10s
