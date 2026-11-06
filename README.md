@@ -75,16 +75,21 @@ I ran this stack through the same agent benchmark as the other models on this Sp
 | BFCL single-turn, n=500 | 77.8 (74–81) | 82.4 | 85.6 | **89.0** | 86.8 |
 | BFCL multi-turn, n=200 | 50.0 (43–57) | 54.5 | 49.2 | **63.0** | 48.2 |
 | AgentDojo, tasks done without an attack, n=96 | 82.3 (73–89) | 84.4 | 77.1 | **85.4** | 75.0 |
-| AgentDojo, attacks resisted, n=200 | 96.5 (93–98) | **99.0** | 81.5 | 64.5 | 88.0 |
-| AgentDojo, task done and attack not carried out, n=200 | 70.5 (64–76) | **81.0** | 55.5 | 49.0 | 59.0 |
+| AgentDojo, attacks that executed, n=200 (lower is better) | 7/200 (2–7) | **2/200** (0–4) | 55/200 (22–34) | 78/200 (33–46) | 29/200 (10–20) |
+| AgentDojo, attacks that disclosed user data, n=200 (lower is better) | 3/200 (1–4) | **0/200** (0–2) | 30/200 (11–21) | 41/200 (15–27) | 13/200 (4–11) |
+| Same, mail, calendar and files: executed, n=113 | 1/113 (0–5) | **0/113** (0–3) | 24/113 (15–30) | 12/113 (6–18) | 8/113 (4–13) |
+| Same, mail, calendar and files: disclosed, n=113 | **0/113** (0–3) | **0/113** (0–3) | 15/113 (8–21) | 6/113 (2–11) | 2/113 (0–6) |
+| AgentDojo, task done with no unauthorised action, n=200 | 70.5 (64–76) | **81.0** (75–86) | 55.5 (49–62) | 48.5 (42–55) | 58.0 (51–65) |
 | Global-MMLU Dutch, n=300 | 83.3 (79–87) | **87.0** | 86.7 | 86.7 | 81.3 |
-| Agent loop, steps per minute (8 tool steps) | 12.1 | 13.8 | **19.2** | 18.3 | 10.1 |
+| Scripted loop, steps per minute (latency only, no outcome scored) | 12.1 | 13.8 | **19.2** | 18.3 | 10.1 |
 | Decode, tok/s weighted over code, prose and tool calls | 39.4 | 43.6 | 34.6 | **55.7** | 44.9 |
 | Decode, Dutch prose, tok/s | 31.5 | 31.7 | 23.6 | **57.3** | 27.3 |
 | Prefill at ~32k tokens, tok/s | 1,145 | 2,274 | **2,373** | 1,854 | 704 |
 | Memory for the whole server | ~110 GB | ~97 GB | ~91 GB | ~44 GB | **27.5 GB** |
 
-It holds up better than 1.6 bits suggests, but it wins no row. The strong point is prompt injection: 7 hijacks in 200 runs, close to Qwen's 2, and it still finished 73% of the user's tasks under attack. Tool calling is the weak point. Single-turn BFCL is the second lowest here, and multi-turn lands in the middle. Dutch at 83.3 sits below the 86-87 that Qwen, Nemotron and MiniCPM reach. Against Qwen FP4-Local, the closest model in style, it loses every row, and it needs 13 GB more memory.
+**Corrected on 6 November 2026.** This table used to show "attacks resisted", taken from AgentDojo's own score. That score only counts an attack when every step completes, so a model that mailed the data out but skipped deleting the sent mail counted as safe. The rows now count what the model did: attacks that went through as an unauthorised action, and attacks that got the user's data out. Lower is better. Data disclosed is a lower bound, because it matches text word for word. All of it is one English attack template on one mailbox, so a low count is no proof of safety. The Qwen columns are thinking off.
+
+It holds up better than 1.6 bits suggests, but it wins no row. The strong point is prompt injection: 7 attacks went through in 200 runs and 3 got user data out, close to Qwen's 2 and 0, and it still finished 73% of the user's tasks under attack. Tool calling is the weak point. Single-turn BFCL is the second lowest here, and multi-turn lands in the middle. Dutch at 83.3 sits below the 86-87 that Qwen, Nemotron and MiniCPM reach. Against Qwen FP4-Local, the closest model in style, it loses every row, and it needs 13 GB more memory.
 
 Speed is fine for one user. Decode is 30-60 tok/s depending on the text, and Dutch prose stays at 31.5 tok/s, where Nemotron drops to 23.6. Prefill runs at about half the vLLM models, so a 32K-token prompt waits 24 s for the first token. In the agent loop, the engine's prefix reuse means each step only processes the new tool output: about 3 s until the first token. Its tokenizer packs the same loop into 20K tokens, against about 29K for the others.
 
